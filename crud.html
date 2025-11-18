@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Encja — CRUD</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      justify-content: flex-start;
+      background-color: #eef2f3;
+      padding: 20px;
+    }
+
+    h2 {
+      text-align: center;
+      margin-top: 20px;
+    }
+
+    form, table {
+      background-color: white;
+      padding: 20px;
+      border-radius: 8px;
+      width: 575px;
+      margin-top: 10px;
+      box-shadow: 0 0 8px rgba(0,0,0,0.1);
+    }
+
+    input[type="text"], input[type="date"], select, textarea {
+      width: 100%;
+      padding: 10px;
+      margin-top: 5px;
+      box-sizing: border-box;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+
+    input[type="submit"], button {
+      background-color: green;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      padding: 10px 20px;
+      margin-top: 10px;
+    }
+
+    input[type="submit"]:hover, button:hover {
+      background-color: #ff6a20;
+    }
+
+    table {
+      width: 575px;
+      border-collapse: collapse;
+      margin-bottom: 40px;
+    }
+
+    th, td {
+      padding: 10px;
+      text-align: left;
+      border: 1px solid #ddd;
+    }
+
+    th {
+      background-color: #f9f9f9;
+    }
+
+    .actions button {
+      margin-right: 5px;
+    }
+
+    #messages {
+      margin-top: 10px;
+      text-align: center;
+      font-weight: bold;
+    }
+
+    .error { color: #7c0000; }
+  </style>
+</head>
+<body>
+  <h2>Zarządzanie encją</h2>
+
+  <div id="messages"></div>
+
+  <form id="entity-form">
+    <input type="hidden" id="entity-id" />
+
+    <label for="name">Nazwa:</label>
+    <input type="text" id="name" required />
+
+    <label for="description">Opis:</label>
+    <textarea id="description" rows="3"></textarea>
+
+    <label for="due_date">Data wykonania:</label>
+    <input type="date" id="due_date" />
+
+    <label for="priority">Priorytet:</label>
+    <select id="priority">
+      <option value="1">1</option>
+      <option value="2">2</option>
+      <option value="3" selected>3</option>
+      <option value="4">4</option>
+      <option value="5">5</option>
+    </select>
+
+    <input type="submit" id="submit-btn" value="Dodaj encję" />
+    <button type="button" id="reset-btn">Wyczyść</button>
+  </form>
+
+  <form id="refresh-form">
+    <input type="submit" value="Odśwież listę" />
+  </form>
+
+  <table id="entities-table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Nazwa</th>
+        <th>Opis</th>
+        <th>Data</th>
+        <th>Priorytet</th>
+        <th>Utworzono</th>
+        <th>Akcje</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+
+<script>
+const API = 'http://localhost:3000/entities';
+
+const form = document.getElementById('entity-form');
+const refreshForm = document.getElementById('refresh-form');
+const idInput = document.getElementById('entity-id');
+const nameInput = document.getElementById('name');
+const descInput = document.getElementById('description');
+const dueInput = document.getElementById('due_date');
+const prioInput = document.getElementById('priority');
+const submitBtn = document.getElementById('submit-btn');
+const resetBtn = document.getElementById('reset-btn');
+const messages = document.getElementById('messages');
+const tableBody = document.querySelector('#entities-table tbody');
+
+function showMessage(msg, isError=false) {
+  messages.textContent = msg;
+  messages.className = isError ? 'error' : '';
+  setTimeout(()=>{ messages.textContent=''; }, 3000);
+}
+
+async function fetchEntities() {
+  const res = await fetch(API);
+  const data = await res.json();
+  renderTable(data);
+}
+
+function renderTable(items) {
+  tableBody.innerHTML = '';
+  items.forEach(e => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${e.id}</td>
+      <td>${escapeHtml(e.name)}</td>
+      <td>${escapeHtml(e.description || '')}</td>
+      <td>${e.due_date || ''}</td>
+      <td>${e.priority}</td>
+      <td>${e.created_at || ''}</td>
+      <td class="actions">
+        <button onclick="editEntity(${e.id})">Edytuj</button>
+        <button onclick="deleteEntity(${e.id})">Usuń</button>
+      </td>
+    `;
+    tableBody.appendChild(tr);
+  });
+}
+
+async function editEntity(id) {
+  const res = await fetch(API + '/' + id);
+  if (!res.ok) return showMessage('Nie znaleziono encji', true);
+  const data = await res.json();
+  idInput.value = data.id;
+  nameInput.value = data.name;
+  descInput.value = data.description || '';
+  dueInput.value = data.due_date ? data.due_date.split('T')[0] : '';
+  prioInput.value = data.priority;
+  submitBtn.value = 'Zapisz zmiany';
+}
+
+async function deleteEntity(id) {
+  if (!confirm('Na pewno usunąć?')) return;
+  const res = await fetch(API + '/' + id, { method: 'DELETE' });
+  if (res.status === 204) {
+    showMessage('Usunięto encję');
+    fetchEntities();
+  } else {
+    showMessage('Błąd podczas usuwania', true);
+  }
+}
+
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  const payload = {
+    name: nameInput.value.trim(),
+    description: descInput.value.trim() || null,
+    due_date: dueInput.value || null,
+    priority: Number(prioInput.value)
+  };
+  if (!payload.name) return showMessage('Nazwa wymagana', true);
+
+  const id = idInput.value;
+  let res;
+  if (id) {
+    res = await fetch(API + '/' + id, {
+      method: 'PUT',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+  } else {
+    res = await fetch(API, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+  }
+
+  if (res.ok) {
+    showMessage(id ? 'Zaktualizowano encję' : 'Dodano encję');
+    resetForm();
+    fetchEntities();
+  } else {
+    const err = await res.json().catch(()=>null);
+    showMessage('Błąd: ' + (err?.error || res.statusText), true);
+  }
+};
+
+refreshForm.onsubmit = (e) => { e.preventDefault(); fetchEntities(); };
+resetBtn.onclick = resetForm;
+
+function resetForm() {
+  idInput.value = '';
+  nameInput.value = '';
+  descInput.value = '';
+  dueInput.value = '';
+  prioInput.value = '3';
+  submitBtn.value = 'Dodaj encję';
+}
+
+function escapeHtml(text) {
+  return text ? text.replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c])) : '';
+}
+
+fetchEntities();
+</script>
+</body>
+</html>
